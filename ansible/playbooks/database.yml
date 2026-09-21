@@ -1,0 +1,49 @@
+---
+- name: Despliegue de la Base de Datos
+  hosts: database
+  become: yes
+  tasks:
+    - name: Instalar dependencias Python
+      apt:
+        name: ['python3', 'python3-venv', 'python3-pip', 'git']
+        update_cache: yes
+
+    - name: Clonar Repositorio BBDD
+      git:
+        repo: "{{ repo_bbdd }}"
+        dest: /opt/database
+        force: yes
+
+    - name: Configurar entorno virtual e instalar requirements
+      pip:
+        requirements: /opt/database/requirements.txt
+        virtualenv: /opt/database/venv
+        virtualenv_command: python3 -m venv
+
+    - name: Configurar UFW (Permitir SSH y puerto 5000 desde Backends)
+      ufw:
+        rule: allow
+        port: '5000'
+        src: "{{ groups['lb_bbdd'][0] }}"
+
+    - name: Crear servicio Systemd para la BBDD
+      copy:
+        dest: /etc/systemd/system/db-api.service
+        content: |
+          [Unit]
+          Description=API DB
+          After=network.target
+          [Service]
+          User=root
+          WorkingDirectory=/opt/database
+          ExecStart=/opt/database/venv/bin/python db_server.py
+          Restart=always
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Iniciar servicio
+      systemd:
+        name: db-api
+        state: restarted
+        enabled: yes
+        daemon_reload: yes

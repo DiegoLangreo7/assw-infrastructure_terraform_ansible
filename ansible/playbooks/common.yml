@@ -1,0 +1,52 @@
+---
+- name: Configuraciones Comunes (Seguridad y Acceso Base)
+  hosts: all
+  become: yes
+  tasks:
+    - name: Asegurar que UFW (Firewall) está instalado
+      apt:
+        name: ufw
+        state: present
+        update_cache: yes
+
+    - name: Permitir conexiones SSH
+      ufw:
+        rule: allow
+        name: OpenSSH
+
+    - name: Activar UFW y bloquear todo el resto por defecto
+      ufw:
+        state: enabled
+        policy: deny
+        
+    - name: Instalar Fail2Ban
+      apt:
+        name: fail2ban
+        state: present
+
+    - name: Configurar Fail2Ban (Crear jail.local)
+      copy:
+        dest: /etc/fail2ban/jail.local
+        content: |
+          [DEFAULT]
+          # Usar UFW para aplicar los baneos en lugar del iptables tradicional
+          banaction = ufw
+          # Tiempo de baneo: 1 hora (3600 segundos)
+          bantime  = 3600
+          # Ventana de tiempo para contar los fallos: 10 minutos
+          findtime  = 600
+          # Número de intentos fallidos antes de banear
+          maxretry = 3
+
+          # Proteger el puerto SSH contra fuerza bruta
+          [sshd]
+          enabled = true
+          port    = ssh
+          logpath = %(sshd_log)s
+          backend = %(sshd_backend)s
+
+    - name: Reiniciar y habilitar servicio Fail2Ban
+      systemd:
+        name: fail2ban
+        state: restarted
+        enabled: yes    

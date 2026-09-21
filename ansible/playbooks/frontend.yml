@@ -1,0 +1,33 @@
+---
+- name: Despliegue de los Frontends (Nginx)
+  hosts: frontends
+  become: yes
+  tasks:
+    - name: Instalar Nginx y Git
+      apt:
+        name: ['nginx', 'git']
+        update_cache: yes
+
+    - name: Clonar Repositorio Frontend al /var/www/html
+      git:
+        repo: "{{ repo_front }}"
+        dest: /var/www/html
+        force: yes
+
+    - name: Activar SSI en Nginx
+      replace:
+        path: /etc/nginx/sites-available/default
+        regexp: 'index index.html index.htm index.nginx-debian.html;'
+        replace: "index index.html index.htm;\n\tssi on;"
+
+    - name: Configurar UFW para Nginx (Permitir HTTP SOLO desde LB_FRONT)
+      ufw:
+        rule: allow
+        port: '80'
+        src: "{{ groups['lb_front'][0] }}"
+
+    - name: Reiniciar Nginx
+      systemd:
+        name: nginx
+        state: restarted
+        enabled: yes

@@ -1,0 +1,124 @@
+---
+- name: Configurar Balanceadores de Carga y Proxies Inversos
+  hosts: lb_front, lb_back, lb_bbdd
+  become: yes
+  tasks:
+    # 1. INSTALACIONES (Deben ir siempre primero)
+    - name: Instalar Nginx
+      apt:
+        name: nginx
+        update_cache: yes
+
+    - name: Instalar ModSecurity para Nginx (Solo LB_Front)
+      when: inventory_hostname in groups['lb_front']
+      apt:
+        name: libnginx-mod-http-modsecurity
+        state: present
+
+    # 2. CONFIGURACIÓN DE FIREWALL PARA LOS BALANCEADORES
+    - name: Configurar UFW para LB_FRONT (Permitir HTTP desde el exterior)
+      when: inventory_hostname in groups['lb_front']
+      ufw:
+        rule: allow
+        port: '80'
+
+    - name: Configurar UFW para LB_BACK (Permitir 8080 SOLO desde los Frontends)
+      when: inventory_hostname in groups['lb_back']
+      ufw:
+        rule: allow
+        port: '8080'
+        src: "{{ item }}"
+      loop: "{{ groups['frontends'] }}"
+
+    - name: Configurar UFW para LB_BBDD (Permitir 5000 SOLO desde los Backends)
+      when: inventory_hostname in groups['lb_bbdd']
+      ufw:
+        rule: allow
+        port: '5000'
+        src: "{{ item }}"
+      loop: "{{ groups['backends'] }}"
+
+    # 3. CONFIGURACIONES DE BALANCEO
+    - name: Configurar Nginx para LB_FRONT
+      when: inventory_hostname in groups['lb_front']
+      copy:
+        dest: /etc/nginx/sites-available/default
+        content: |
+          upstream cluster_front {
+              server {{ groups['frontends'][0] }};
+              server {{ groups['frontends'][1] }};
+          }
+          upstream proxy_back {
+              server {{ groups['lb_back'][0] }}:8080;
+          }
+          server {
+              listen 80;
+              # Peticiones de la web -> a los Nodos Front
+              location / {
+                  proxy_pass http://cluster_front;
+              }
+              # Peticiones de datos -> al LB del Backend
+              location /api/ {
+                  proxy_pass http://proxy_back;
+              }
+          }
+
+    - name: Configurar Nginx para LB_BACK
+      when: inventory_hostname in groups['lb_back']
+      copy:
+        dest: /etc/nginx/sites-available/default
+        content: |
+          upstream cluster_back {
+              server {{ groups['backends'][0] }}:8080;
+              server {{ groups['backends'][1] }}:8080;
+          }
+          server {
+              listen 8080;
+              location / {
+                  proxy_pass http://cluster_back;
+              }
+          }
+
+    - name: Configurar Nginx para LB_BBDD
+      when: inventory_hostname in groups['lb_bbdd']
+      copy:
+        dest: /etc/nginx/sites-available/default
+        content: |
+          upstream cluster_bbdd {
+              server {{ groups['database'][0] }}:5000;
+          }
+          server {
+              listen 5000;
+              location / {
+                  proxy_pass http://cluster_bbdd;
+              }
+          }
+
+    # 4. CONFIGURACIONES ADICIONALES (Fail2Ban)
+    - name: Configurar protección Fail2Ban para Nginx (Solo LB_Front)
+      when: inventory_hostname in groups['lb_front']
+      blockinfile:
+        path: /etc/fail2ban/jail.local
+        block: |
+          
+          # Banear a quien busque vulnerabilidades web o archivos .env/.git
+          [nginx-botsearch]
+          enabled = true
+          port     = http,https
+          logpath  = /var/log/nginx/*error.log
+          maxretry = 2
+      notify: Reiniciar Fail2Ban
+
+    # 5. APLICAR CAMBIOS PRINCIPALES
+    - name: Reiniciar Nginx en todos los LBs
+      systemd:
+        name: nginx
+        state: restarted
+        enabled: yes
+
+  # 6. HANDLERS
+  handlers:
+    - name: Reiniciar Fail2Ban
+      systemd:
+        name: fail2ban
+        state: restarted

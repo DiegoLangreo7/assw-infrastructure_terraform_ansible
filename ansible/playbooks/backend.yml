@@ -1,0 +1,50 @@
+---
+- name: Despliegue de los Backends (APIs)
+  hosts: backends
+  become: yes
+  tasks:
+    - name: Instalar dependencias Python
+      apt:
+        name: ['python3', 'python3-venv', 'python3-pip', 'git']
+        update_cache: yes
+
+    - name: Clonar Repositorio Backend
+      git:
+        repo: "{{ repo_back }}"
+        dest: /opt/backend
+        force: yes
+
+    - name: Configurar entorno virtual
+      pip:
+        requirements: /opt/backend/requirements.txt
+        virtualenv: /opt/backend/venv
+        virtualenv_command: python3 -m venv
+
+    - name: Configurar UFW (Permitir puerto 8080)
+      ufw:
+        rule: allow
+        port: '8080'
+        src: "{{ groups['lb_back'][0] }}"
+
+    - name: Crear servicio Systemd apuntando al LB de la BBDD
+      copy:
+        dest: /etc/systemd/system/backend-api.service
+        content: |
+          [Unit]
+          Description=API Backend
+          After=network.target
+          [Service]
+          User=root
+          WorkingDirectory=/opt/backend
+          Environment="DB_URL=http://{{ groups['lb_bbdd'][0] }}:5000/data"
+          ExecStart=/opt/backend/venv/bin/python backend.py
+          Restart=always
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Iniciar servicio
+      systemd:
+        name: backend-api
+        state: restarted
+        enabled: yes
+        daemon_reload: yes
