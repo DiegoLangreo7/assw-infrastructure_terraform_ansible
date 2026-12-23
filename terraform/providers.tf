@@ -8,9 +8,13 @@ terraform {
       source  = "hashicorp/tls"
       version = ">= 4.0.4"
     }
+    local = {
+      source  = "hashicorp/local"
+      version = ">= 2.4.0"
+    }
   }
 }
 
 provider "openstack" {
-  # Las credenciales se pillan automáticamente del archivo openrc.sh (Introducir)
+  # Las credenciales se cargan desde las variables de entorno (archivo openrc.sh)
 }

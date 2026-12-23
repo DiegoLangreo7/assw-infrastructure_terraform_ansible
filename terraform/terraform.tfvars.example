@@ -1,0 +1,6 @@
+# Copia este archivo a terraform.tfvars y rellena los valores de tu entorno OpenStack
+red_proyecto = "NOMBRE_DE_TU_RED"          # OBLIGATORIO
+subred_cidr  = "TU_RANGO_DE_IPS/24"        # OBLIGATORIO
+fip_publica  = "TU.IP.FLOTANTE.DISPONIBLE" # OBLIGATORIO
+# flavor_base = "ephym_mini_1"
+# imagen_base = "Ubuntu-26.04"

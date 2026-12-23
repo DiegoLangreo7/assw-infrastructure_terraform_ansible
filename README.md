@@ -1,52 +1,90 @@
-# Proyecto de Infraestructura - Despliegue Automatizado (Terraform + Ansible)
-
-Este proyecto automatiza el despliegue y la configuración de una arquitectura web segura de 6 capas (8 máquinas en total) en OpenStack, diseñada con firewalls en cascada (DMZ Pública, DMZ Privada e Intranet). 
-
-La infraestructura se aprovisiona mediante **Terraform**, el cual genera dinámicamente las claves de acceso SSH y el inventario para que **Ansible** configure los servicios de forma desatendida.
-
-## Estructura del Directorio
-* `/terraform`: Contiene la definición de la infraestructura (redes, grupos de seguridad, máquinas y generación de claves).
-* `/ansible`: Contiene los playbooks para el aprovisionamiento del software (Nginx, aplicaciones web, bases de datos).
+```text
++--------------------------------------------------------------+
+|                                                              |
+|        +-----+      ___ _   _ _____ ____      _              |
+|       /     /|     |_ _| \ | |  ___|  _ \    / \             |
+|      +-----+ |      | ||  \| | |_  | |_) |  / _ \            |
+|      | IaC | +      | || |\  |  _| |  _ <  / ___ \           |
+|      +-----+/      |___|_| \_|_|   |_| \_\/_/   \_\          |
+|                                                              |
+|   > Despliegue automatizado en OpenStack (Terraform/Ansible) |
+|                                                              |
++--------------------------------------------------------------+
+```
 
 ---
 
-## Instrucciones de Despliegue para Evaluación
+## Qué es
 
-### 1. Autenticación en OpenStack
-Antes de iniciar, es necesario cargar las credenciales de OpenStack en el entorno:
-`source ruta/a/tu/archivo-openrc.sh`
+Infraestructura como código (**IaC**) para desplegar y configurar automáticamente una arquitectura web segura de **6 capas (8 instancias)** en **OpenStack**, segmentada mediante grupos de seguridad y firewalls en cascada (DMZ pública, DMZ privada e intranet).
 
-### 2. Configuración del Entorno (Terraform)
-Para garantizar la portabilidad del proyecto, es necesario indicar la red interna sobre la que se van a desplegar las máquinas.
+- **Aprovisionamiento (Terraform):** crea las 8 instancias Ubuntu, 6 grupos de seguridad encadenados, IP flotante, clave SSH RSA efímera (`cloud-init`) e inventario dinámico de Ansible.
+- **Configuración (Ansible):** endurece todas las máquinas con **UFW** y **Fail2Ban**, despliega balanceadores **Nginx** (con ModSecurity en el perímetro) y levanta las capas Frontend, Backend y Base de Datos como servicios `systemd`.
 
-1. Accede al directorio de Terraform:
-   `cd terraform`
-2. Edita el fichero `terraform.tfvars` recién creado y ajusta las dos variables con los datos de tu tenant en OpenStack:
-   * `red_proyecto`: El nombre exacto de tu red interna.
-   * `subred_cidr`: El rango de direcciones IP de esa red (necesario para acotar las reglas de seguridad SSH).
+```text
+Internet -> [LB Front :80] -> [2x Frontend :80] -> [LB Back :8080]
+         -> [2x Backend :8080] -> [LB BBDD :5000] -> [SGBD :5000]
+```
 
-### 3. Ejecución del Despliegue
-Inicializa los plugins (OpenStack y TLS) y aplica la configuración:
-`terraform init`
-`terraform apply`
+```text
+assw-infrastructure_terraform_ansible/
+|-- terraform/
+|   |-- providers.tf              # Providers OpenStack, TLS y Local
+|   |-- variables.tf              # Variables de red, flavor e imagen
+|   |-- terraform.tfvars.example  # Plantilla de configuracion del entorno
+|   |-- security.tf               # 6 Security Groups encadenados + SSH
+|   |-- main.tf                   # 8 instancias, FIP y clave RSA 4096
+|   |-- cloud-init.yaml           # Inyeccion de usuario y clave SSH
+|   +-- outputs.tf                # Generacion de ansible/inventory.ini
++-- ansible/
+    |-- site.yml                  # Playbook maestro
+    +-- playbooks/
+        |-- common.yml            # UFW + Fail2Ban (SSH)
+        |-- database.yml          # Servicio API de BBDD (systemd)
+        |-- backend.yml           # Servicios API Backend (systemd)
+        |-- frontend.yml          # Nginx + SSI
+        +-- loadbalancers.yml     # Nginx reverse proxy + ModSecurity
+```
 
-*(Confirma con `yes` cuando el plan lo solicite).*
+---
 
-**¿Qué ocurre en este paso?**
-* Se despliegan las 8 instancias y los 6 Grupos de Seguridad encadenados.
-* Se inyecta la configuración base mediante `cloud-init`.
-* Terraform genera al vuelo una clave RSA y guarda el fichero `proyecto_key.pem` en el directorio de Ansible.
-* Terraform escupe el fichero dinámico `inventory.ini` en la carpeta de Ansible, mapeando todas las IPs y asignando las variables de los repositorios.
+## Tecnologías
 
-### 4. Aprovisionamiento del Software (Ansible)
-Una vez que Terraform finalice (y tras esperar un par de minutos para que los procesos de `cloud-init` terminen de levantar el usuario y las claves SSH en las instancias creadas), lanza la configuración automatizada:
+![Terraform](https://img.shields.io/badge/Terraform-IaC-7B42BC?style=flat-square&logo=terraform&logoColor=white)
+![Ansible](https://img.shields.io/badge/Ansible-Automation-EE0000?style=flat-square&logo=ansible&logoColor=white)
+![OpenStack](https://img.shields.io/badge/OpenStack-Cloud-ED1944?style=flat-square&logo=openstack&logoColor=white)
+![Nginx](https://img.shields.io/badge/Nginx-Load%20Balancer-009639?style=flat-square&logo=nginx&logoColor=white)
+![Ubuntu](https://img.shields.io/badge/Ubuntu-Cloud--Init-E95420?style=flat-square&logo=ubuntu&logoColor=white)
+![Security](https://img.shields.io/badge/Security-UFW%20%7C%20Fail2Ban-555555?style=flat-square)
 
-1. Retrocede y accede al directorio de Ansible:
-   `cd ../ansible`
-2. Ejecuta el playbook principal (asumiendo que se llama `site.yml` o similar):
-   `ansible-playbook -i inventory.ini site.yml`
+---
 
-Ansible utilizará el inventario autogenerado y la clave SSH efímera para entrar en cada máquina y desplegar la aplicación completa respetando la topología de red.
+## Cómo probarlo
 
-### 5. Resultados obtenidos
-Una vez que Ansible finalice, abre tu navegador de cabezera y accede a la dirección http://tuIpFlotante. Con ello verás el fruto de este trabajo en funcionamiento. Prueba a refrescar la página y en el footer observar el cambio de ID (justificando el balanceo de carga).
+Requiere **Terraform**, **Ansible** y credenciales de un proyecto en **OpenStack** (`openrc.sh`).
+
+```bash
+git clone https://github.com/DiegoLangreo7/assw-infrastructure_terraform_ansible.git
+cd assw-infrastructure_terraform_ansible
+
+# 1. Cargar credenciales de OpenStack
+source ruta/a/tu/openrc.sh
+
+# 2. Configurar variables del entorno y aprovisionar infraestructura
+cd terraform
+cp terraform.tfvars.example terraform.tfvars   # Editar con tu red, CIDR y FIP
+terraform init
+terraform apply
+
+# 3. Esperar 1-2 minutos a que cloud-init finalice y ejecutar Ansible
+cd ../ansible
+ansible-playbook -i inventory.ini site.yml
+```
+
+Al terminar, accede a `http://<tu-ip-flotante>` en el navegador y recarga la página para comprobar el balanceo de carga entre los nodos frontend.
+
+---
+
+## Autor
+
+- **Diego García González** ([@DiegoLangreo7](https://github.com/DiegoLangreo7))

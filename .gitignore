@@ -1,0 +1,19 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+terraform.tfvars
+*.tfvars.json
+override.tf
+override.tf.json
+
+# Ansible generated secrets and dynamic inventory
+*.pem
+ansible/inventory.ini
+*.retry
+
+# OS
+.DS_Store
+Thumbs.db
