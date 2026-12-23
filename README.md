@@ -21,13 +21,12 @@ Infraestructura como código (**IaC**) para desplegar y configurar automáticame
 - **Aprovisionamiento (Terraform):** crea las 8 instancias Ubuntu, 6 grupos de seguridad encadenados, IP flotante, clave SSH RSA efímera (`cloud-init`) e inventario dinámico de Ansible.
 - **Configuración (Ansible):** endurece todas las máquinas con **UFW** y **Fail2Ban**, despliega balanceadores **Nginx** (con ModSecurity en el perímetro) y levanta las capas Frontend, Backend y Base de Datos como servicios `systemd`.
 
-```text
-Internet -> [LB Front :80] -> [2x Frontend :80] -> [LB Back :8080]
-         -> [2x Backend :8080] -> [LB BBDD :5000] -> [SGBD :5000]
-```
+![Arquitectura del sistema](docs/arquitectura.png)
 
 ```text
 assw-infrastructure_terraform_ansible/
+|-- docs/
+|   +-- arquitectura.png          # Diagrama conceptual de la arquitectura
 |-- terraform/
 |   |-- providers.tf              # Providers OpenStack, TLS y Local
 |   |-- variables.tf              # Variables de red, flavor e imagen
@@ -85,6 +84,7 @@ Al terminar, accede a `http://<tu-ip-flotante>` en el navegador y recarga la pá
 
 ---
 
-## Autor
+## Autores
 
 - **Diego García González** ([@DiegoLangreo7](https://github.com/DiegoLangreo7))
+- **David Covián** ([@DavidCG-27](https://github.com/DavidCG-27))
